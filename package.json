@@ -1,0 +1,32 @@
+{
+  "name": "aqevyn",
+  "version": "0.1.0",
+  "description": "JavaScript SDK for integrating games with the AQEVYN platform.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./src/index.js",
+  "types": "./src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "import": "./src/index.js"
+    }
+  },
+  "files": [
+    "src",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "keywords": [
+    "aqevyn",
+    "game-sdk",
+    "achievements",
+    "gaming"
+  ]
+}
