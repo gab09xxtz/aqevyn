@@ -1,5 +1,18 @@
 import { AqevynApiError, AqevynError } from "./errors.js";
 
+function readJwtExpiry(token) {
+  try {
+    const payload = token.split(".")[1];
+    if (!payload || typeof globalThis.atob !== "function") return 0;
+    const normalized = payload.replace(/-/g, "+").replace(/_/g, "/");
+    const decoded = globalThis.atob(normalized + "=".repeat((4 - normalized.length % 4) % 4));
+    const value = JSON.parse(decoded);
+    return Number.isFinite(value.exp) ? Number(value.exp) : 0;
+  } catch {
+    return 0;
+  }
+}
+
 const DEFAULT_HEADERS = {
   accept: "application/json",
   "content-type": "application/json"
@@ -29,6 +42,8 @@ export class Aqevyn {
     this.gameSlug = gameSlug;
     this.getAccessToken = getAccessToken;
     this.fetch = fetchImplementation;
+    this.cachedAccessToken = null;
+    this.cachedAccessTokenExpiresAt = 0;
   }
 
   async getGameAchievements() {
@@ -75,11 +90,51 @@ export class Aqevyn {
     }
   }
 
-  async request(path, { method = "GET", body } = {}) {
-    const token = await this.getAccessToken();
-    if (typeof token !== "string" || token.length === 0) {
-      throw new AqevynError("No AQEVYN access token is available.");
+  async resolveAccessToken() {
+    if (!this.cachedAccessToken) {
+      const initialToken = await this.getAccessToken();
+      if (typeof initialToken !== "string" || initialToken.length === 0) {
+        throw new AqevynError("No AQEVYN access token is available.");
+      }
+      const expiry = readJwtExpiry(initialToken);
+      if (!expiry) return initialToken;
+      this.cachedAccessToken = initialToken;
+      this.cachedAccessTokenExpiresAt = expiry;
     }
+
+    if (this.cachedAccessTokenExpiresAt <= Math.floor(Date.now() / 1000) + 120) {
+      let response;
+      try {
+        response = await this.fetch(
+          `${this.apiUrl}/api/games/${encodeURIComponent(this.gameSlug)}/achievement-token/refresh`,
+          {
+            method: "POST",
+            headers: { ...DEFAULT_HEADERS, authorization: `Bearer ${this.cachedAccessToken}` },
+            body: "{}"
+          }
+        );
+      } catch (cause) {
+        throw new AqevynError("Could not refresh the AQEVYN game session.", { cause });
+      }
+      const raw = await response.text();
+      let data = null;
+      try { data = raw ? JSON.parse(raw) : null; } catch { data = { message: raw }; }
+      if (!response.ok || typeof data?.accessToken !== "string" || !data.accessToken) {
+        throw new AqevynApiError(
+          data?.error || data?.message || "The AQEVYN game session expired. Restart the game from AQEVYN Launcher.",
+          { status: response.status, code: data?.code, details: data?.details }
+        );
+      }
+      const expiry = readJwtExpiry(data.accessToken);
+      if (!expiry) throw new AqevynError("AQEVYN returned an invalid refreshed game token.");
+      this.cachedAccessToken = data.accessToken;
+      this.cachedAccessTokenExpiresAt = expiry;
+    }
+    return this.cachedAccessToken;
+  }
+
+  async request(path, { method = "GET", body } = {}) {
+    const token = await this.resolveAccessToken();
 
     let response;
     try {

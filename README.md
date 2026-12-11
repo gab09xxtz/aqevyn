@@ -36,7 +36,7 @@ const aqevyn = new Aqevyn({
 });
 ```
 
-AQEVYN Launcher injects `AQEVYN_API_URL`, `AQEVYN_GAME_SLUG`, and `AQEVYN_ACHIEVEMENT_TOKEN` into the game process. The token is scoped to the signed-in player and one owned game, expires after 15 minutes, and is refreshed on the next launch. Games started outside the Launcher must provide their own supported token handoff.
+AQEVYN Launcher injects `AQEVYN_API_URL`, `AQEVYN_GAME_SLUG`, and `AQEVYN_ACHIEVEMENT_TOKEN` into the game process. The token is scoped to the signed-in player and one owned game, expires after 15 minutes, and is automatically renewed by the SDK while the game session remains active. Games started outside the Launcher must provide their own supported token handoff.
 
 The game must obtain its token through the authenticated AQEVYN Launcher integration. The launcher exchanges the player's normal account session for a short-lived token scoped to one owned game. Never put a permanent developer secret or Worker secret inside a game build.
 

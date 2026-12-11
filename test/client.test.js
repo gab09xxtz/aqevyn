@@ -88,3 +88,24 @@ test("rejects launcher environment without a scoped token", async () => {
   });
   await assert.rejects(() => client.getGameAchievements(), AqevynError);
 });
+
+
+test("refreshes a launcher-scoped JWT before it expires", async () => {
+  const encode = value => Buffer.from(JSON.stringify(value)).toString("base64url");
+  const makeToken = exp => encode({alg:"HS256",typ:"JWT"}) + "." + encode({sub:"player",exp}) + ".signature";
+  const initialToken = makeToken(Math.floor(Date.now()/1000) + 30);
+  const renewedToken = makeToken(Math.floor(Date.now()/1000) + 900);
+  const calls = [];
+  const client = makeClient(async (url, init) => {
+    calls.push({url,init});
+    if (url.endsWith("/achievement-token/refresh")) {
+      return new Response(JSON.stringify({accessToken:renewedToken,expiresIn:900}),{status:200});
+    }
+    return new Response(JSON.stringify({achievements:[]}),{status:200});
+  }, { getAccessToken: async () => initialToken });
+  await client.getGameAchievements();
+  assert.equal(calls.length,2);
+  assert.match(calls[0].url,/achievement-token\/refresh$/);
+  assert.equal(calls[0].init.headers.authorization,"Bearer "+initialToken);
+  assert.equal(calls[1].init.headers.authorization,"Bearer "+renewedToken);
+});
