@@ -119,3 +119,19 @@ export class Aqevyn {
     return data;
   }
 }
+
+export function createAqevynFromLauncherEnvironment({
+  environment = globalThis.process?.env,
+  ...overrides
+} = {}) {
+  if (!environment || typeof environment !== "object") {
+    throw new AqevynError("AQEVYN Launcher environment variables are not available.");
+  }
+  const token = environment.AQEVYN_ACHIEVEMENT_TOKEN;
+  return new Aqevyn({
+    apiUrl: overrides.apiUrl || environment.AQEVYN_API_URL,
+    gameSlug: overrides.gameSlug || environment.AQEVYN_GAME_SLUG,
+    ...overrides,
+    getAccessToken: overrides.getAccessToken || (() => token)
+  });
+}

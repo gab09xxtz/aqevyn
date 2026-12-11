@@ -12,22 +12,31 @@ npm install aqevyn
 
 ## Quick start
 
+When the game is started by AQEVYN Launcher, the SDK can read its short-lived game token automatically:
+
 ```js
-import { Aqevyn } from "aqevyn";
+import { createAqevynFromLauncherEnvironment } from "aqevyn";
 
-const aqevyn = new Aqevyn({
-  // Worker origin only; do not append /api.
-  apiUrl: "https://YOUR-AQEVYN-WORKER.example.workers.dev",
-  gameSlug: "my-game",
-  // Return the short-lived game-scoped token issued by AQEVYN Launcher.
-  getAccessToken: async () => getAchievementTokenFromLauncher("my-game")
-});
-
+const aqevyn = createAqevynFromLauncherEnvironment();
 const achievements = await aqevyn.getGameAchievements();
 await aqevyn.unlock("first_win");
 await aqevyn.setProgress("collector", 3);
 const playerAchievements = await aqevyn.getPlayerAchievements();
 ```
+
+For custom launchers or test environments, configure the client explicitly:
+
+```js
+import { Aqevyn } from "aqevyn";
+
+const aqevyn = new Aqevyn({
+  apiUrl: "https://aqevyn-auth-api.gfurceri9.workers.dev",
+  gameSlug: "my-game",
+  getAccessToken: async () => getShortLivedAchievementToken()
+});
+```
+
+AQEVYN Launcher injects `AQEVYN_API_URL`, `AQEVYN_GAME_SLUG`, and `AQEVYN_ACHIEVEMENT_TOKEN` into the game process. The token is scoped to the signed-in player and one owned game, expires after 15 minutes, and is refreshed on the next launch. Games started outside the Launcher must provide their own supported token handoff.
 
 The game must obtain its token through the authenticated AQEVYN Launcher integration. The launcher exchanges the player's normal account session for a short-lived token scoped to one owned game. Never put a permanent developer secret or Worker secret inside a game build.
 

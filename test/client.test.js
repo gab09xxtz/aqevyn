@@ -57,3 +57,34 @@ test("converts API errors into AqevynApiError", async () => {
     error => error instanceof AqevynApiError && error.status === 401 && error.code === "UNAUTHORIZED"
   );
 });
+
+
+test("creates a client from AQEVYN Launcher environment variables", async () => {
+  const { createAqevynFromLauncherEnvironment } = await import("../src/index.js");
+  let captured;
+  const client = createAqevynFromLauncherEnvironment({
+    environment: {
+      AQEVYN_API_URL: "https://launcher-api.example.test",
+      AQEVYN_GAME_SLUG: "my-game",
+      AQEVYN_ACHIEVEMENT_TOKEN: "scoped-token"
+    },
+    fetch: async (url, init) => {
+      captured = { url, init };
+      return new Response(JSON.stringify({ achievements: [] }), { status: 200 });
+    }
+  });
+  await client.getGameAchievements();
+  assert.equal(captured.url, "https://launcher-api.example.test/api/games/my-game/achievements");
+  assert.equal(captured.init.headers.authorization, "Bearer scoped-token");
+});
+
+test("rejects launcher environment without a scoped token", async () => {
+  const { createAqevynFromLauncherEnvironment } = await import("../src/index.js");
+  const client = createAqevynFromLauncherEnvironment({
+    environment: {
+      AQEVYN_API_URL: "https://launcher-api.example.test",
+      AQEVYN_GAME_SLUG: "my-game"
+    }
+  });
+  await assert.rejects(() => client.getGameAchievements(), AqevynError);
+});

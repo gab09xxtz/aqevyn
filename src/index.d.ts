@@ -24,3 +24,12 @@ export class Aqevyn {
   unlock(achievementId: string, metadata?: Record<string, unknown>): Promise<unknown>;
   setProgress(achievementId: string, progress: number, metadata?: Record<string, unknown>): Promise<unknown>;
 }
+
+/** Create an SDK client from the short-lived environment token injected by AQEVYN Launcher. */
+export function createAqevynFromLauncherEnvironment(options?: {
+  environment?: Record<string, string | undefined>;
+  apiUrl?: string;
+  gameSlug?: string;
+  getAccessToken?: () => string | Promise<string>;
+  fetch?: typeof fetch;
+}): Aqevyn;
