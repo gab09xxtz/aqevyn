@@ -2,7 +2,7 @@
 
 JavaScript SDK for connecting games to the AQEVYN platform.
 
-> **Early development — v0.1.0.** This package is an initial SDK scaffold. The API routes documented below must be implemented and verified in the AQEVYN Worker before this SDK can be used against production.
+> **Early development — v0.1.0.** The first Worker integration is implemented on the AQEVYN `launcher-desktop` branch. It still needs to be deployed and its D1 migration applied before production use.
 
 ## Installation
 
@@ -16,9 +16,11 @@ npm install aqevyn
 import { Aqevyn } from "aqevyn";
 
 const aqevyn = new Aqevyn({
+  // Worker origin only; do not append /api.
   apiUrl: "https://YOUR-AQEVYN-WORKER.example.workers.dev",
   gameSlug: "my-game",
-  getAccessToken: async () => getTemporaryPlayerToken()
+  // Return the short-lived game-scoped token issued by AQEVYN Launcher.
+  getAccessToken: async () => getAchievementTokenFromLauncher("my-game")
 });
 
 const achievements = await aqevyn.getGameAchievements();
@@ -27,38 +29,43 @@ await aqevyn.setProgress("collector", 3);
 const playerAchievements = await aqevyn.getPlayerAchievements();
 ```
 
-The game must obtain a short-lived, player-scoped access token through the AQEVYN launcher/integration. Do not put a permanent developer secret or Worker secret inside a game build.
+The game must obtain its token through the authenticated AQEVYN Launcher integration. The launcher exchanges the player's normal account session for a short-lived token scoped to one owned game. Never put a permanent developer secret or Worker secret inside a game build.
 
 ## API
 
-- `getGameAchievements()` — retrieves the achievement definitions for the configured game.
-- `getPlayerAchievements()` — retrieves the current player's achievement state for the configured game.
+- `getGameAchievements()` — retrieves achievement definitions for the configured game.
+- `getPlayerAchievements()` — retrieves the current player's achievement state.
 - `unlock(achievementId, metadata?)` — reports an achievement unlock.
-- `setProgress(achievementId, progress, metadata?)` — reports numeric progress.
+- `setProgress(achievementId, progress, metadata?)` — reports numeric progress. Progress is monotonic; when it reaches a configured target, the Worker unlocks the achievement.
 
 All methods return the parsed JSON response from the API.
+
+## Worker routes
+
+The SDK calls these authenticated routes (the SDK adds the `/api` prefix):
+
+| Method | Route | Purpose |
+| --- | --- | --- |
+| POST | `/api/games/:slug/achievement-token` | Launcher exchanges a signed-in player's session for a short-lived, game-scoped token |
+| GET | `/api/games/:slug/achievements` | List achievement definitions |
+| GET | `/api/players/me/achievements?game_slug=:slug` | List the player's progress and unlocks |
+| POST | `/api/achievements/unlock` | Unlock an achievement |
+| POST | `/api/achievements/progress` | Update progress |
+| GET | `/api/publisher/games/:slug/achievements` | List a publisher's achievement definitions |
+| POST | `/api/publisher/games/:slug/achievements` | Create an achievement definition |
+
+The token exchange endpoint requires the player's normal AQEVYN account token and verifies that the player owns the published game. The returned token expires after 15 minutes and is restricted to that player and game. The game SDK must receive this scoped token from the launcher integration; it must not receive the player's long-lived account token directly.
+
+Achievement IDs are developer-defined lowercase keys (2–64 characters using letters, numbers, underscores or hyphens). Definitions support title, description, HTTPS icon URL, points, hidden status, and an optional numeric progress target.
 
 ## Configuration
 
 | Option | Required | Description |
 | --- | --- | --- |
-| `apiUrl` | Yes | Base URL of the AQEVYN API Worker. |
-| `gameSlug` | Yes | Game slug registered in AQEVYN Developer Dashboard. |
-| `getAccessToken` | Yes | Function returning a short-lived player access token. |
+| `apiUrl` | Yes | Base origin of the AQEVYN API Worker, without `/api` or a trailing slash. |
+| `gameSlug` | Yes | Game slug registered in AQEVYN. |
+| `getAccessToken` | Yes | Function returning the short-lived game-scoped token supplied by the launcher. |
 | `fetch` | No | Custom fetch implementation; defaults to global fetch. |
-
-## API contract expected by this SDK
-
-The first version expects these authenticated routes:
-
-| Method | Route | Purpose |
-| --- | --- | --- |
-| GET | `/games/:gameSlug/achievements` | List game achievements |
-| GET | `/players/me/achievements?game_slug=:gameSlug` | List current player's achievements |
-| POST | `/achievements/unlock` | Unlock an achievement |
-| POST | `/achievements/progress` | Update achievement progress |
-
-The Worker should validate the token, player identity, game ownership, and that each achievement belongs to the configured game. These routes are an agreed initial contract, not a claim that the backend already exists.
 
 ## Error handling
 
@@ -81,9 +88,9 @@ try {
 ## Security notes
 
 - Never embed permanent secrets in a game client.
-- Use short-lived tokens scoped to the player and game.
+- Use only short-lived tokens scoped to one player and one game.
 - Client-reported achievements can be spoofed by modified game clients. The SDK is not an anti-cheat system; sensitive achievements need server-side verification.
-- Treat `metadata` as untrusted input on the Worker.
+- Treat `metadata` as untrusted input. Metadata is accepted for forward compatibility and is not stored by the initial Worker implementation.
 
 ## Development
 

@@ -21,7 +21,7 @@ test("requests game achievements with bearer authentication", async () => {
 
   const result = await client.getGameAchievements();
   assert.deepEqual(result, { achievements: [] });
-  assert.equal(captured.url, "https://api.example.test/games/my-game/achievements");
+  assert.equal(captured.url, "https://api.example.test/api/games/my-game/achievements");
   assert.equal(captured.init.headers.authorization, "Bearer temporary-token");
 });
 
@@ -49,7 +49,7 @@ test("rejects negative progress before making a request", async () => {
 
 test("converts API errors into AqevynApiError", async () => {
   const client = makeClient(async () =>
-    new Response(JSON.stringify({ message: "Unauthorized", code: "UNAUTHORIZED" }), { status: 401 })
+    new Response(JSON.stringify({ error: "Unauthorized", code: "UNAUTHORIZED" }), { status: 401 })
   );
 
   await assert.rejects(

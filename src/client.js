@@ -32,17 +32,17 @@ export class Aqevyn {
   }
 
   async getGameAchievements() {
-    return this.request(`/games/${encodeURIComponent(this.gameSlug)}/achievements`);
+    return this.request(`/api/games/${encodeURIComponent(this.gameSlug)}/achievements`);
   }
 
   async getPlayerAchievements() {
     const query = new URLSearchParams({ game_slug: this.gameSlug });
-    return this.request(`/players/me/achievements?${query.toString()}`);
+    return this.request(`/api/players/me/achievements?${query.toString()}`);
   }
 
   async unlock(achievementId, metadata) {
     this.assertAchievementId(achievementId);
-    return this.request("/achievements/unlock", {
+    return this.request("/api/achievements/unlock", {
       method: "POST",
       body: {
         game_slug: this.gameSlug,
@@ -58,7 +58,7 @@ export class Aqevyn {
       throw new AqevynError("progress must be a finite number greater than or equal to zero.");
     }
 
-    return this.request("/achievements/progress", {
+    return this.request("/api/achievements/progress", {
       method: "POST",
       body: {
         game_slug: this.gameSlug,
@@ -107,7 +107,7 @@ export class Aqevyn {
 
     if (!response.ok) {
       throw new AqevynApiError(
-        data?.message || `AQEVYN API request failed with status ${response.status}.`,
+        data?.error || data?.message || `AQEVYN API request failed with status ${response.status}.`,
         {
           status: response.status,
           code: data?.code,
