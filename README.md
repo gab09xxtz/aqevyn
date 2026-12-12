@@ -1,16 +1,18 @@
 # AQEVYN SDK
 
-Official game integrations for the AQEVYN platform. The SDKs share one language-independent HTTPS API and one authentication model, so achievements behave consistently across engines.
+Official game integrations for the AQEVYN platform. The SDKs share one language-independent HTTPS API and one authentication model, so achievements behave consistently across languages and engines.
 
 ## Supported languages and engines
 
 | Language / engine | Location | Status |
 | --- | --- | --- |
-| JavaScript / TypeScript | npm package aqevyn and src/ | v0.1.0 — existing implementation |
-| Unity / C# | unity/ | Preview — source added, Unity build/runtime verification pending |
-| Unreal Engine / C++ | unreal/ | Preview — plugin source added, Unreal build/runtime verification pending |
-| Godot 4 / GDScript | godot/ | Preview — source added, Godot runtime verification pending |
-| Other languages | docs/REST-API.md | Supported through the documented REST contract |
+| JavaScript / TypeScript | npm package \`aqevyn\` and \`src/\` | v0.1.0 — implementation and Node.js tests |
+| C# / .NET 8+ | \`dotnet/\` | Standalone client added; smoke tests run in CI |
+| C++ / Windows | \`cpp/windows/\` | Native client integration in progress |
+| Unity / C# | \`unity/\` | Preview — Unity build/runtime verification pending |
+| Unreal Engine / C++ | \`unreal/\` | Preview — Unreal build/runtime verification pending |
+| Godot 4 / GDScript | \`godot/\` | Preview — Godot runtime verification pending |
+| Other languages | \`docs/REST-API.md\` | Supported through the documented REST contract |
 
 ## JavaScript / TypeScript
 
@@ -29,6 +31,10 @@ When launched by AQEVYN Launcher:
     const playerState = await aqevyn.getPlayerAchievements();
 
 See the JavaScript API and TypeScript declarations in src/.
+
+## C# / .NET
+
+The standalone .NET 8+ client does not require Unity or Unreal. See [dotnet/README.md](dotnet/README.md).
 
 ## Unity
 
@@ -71,11 +77,15 @@ Game clients are not trusted environments. Players can modify local game files a
 
 ## Development
 
-JavaScript tests:
+Run the JavaScript tests:
 
     npm test
 
-The JavaScript test suite does not compile or runtime-test the Unity, Unreal, or Godot integrations. Those engine integrations remain preview until tested in their respective toolchains. JavaScript token refresh is single-flight: simultaneous requests share one refresh operation rather than racing multiple refresh calls.
+Run the standalone .NET smoke tests:
+
+    dotnet run --project dotnet/tests/Aqevyn.SmokeTests.csproj
+
+The JavaScript and .NET test suites verify client behavior with mocked HTTP responses. They do not prove that the production AQEVYN backend is deployed or that real player accounts can unlock achievements. Unity, Unreal, and Godot integrations remain previews until tested in their respective toolchains.
 
 ## License
 

@@ -1,4 +1,4 @@
-name: Test AQEVYN JavaScript SDK
+name: Test AQEVYN SDKs
 
 on:
   push:
@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 jobs:
-  test:
+  javascript:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -18,3 +18,12 @@ jobs:
         with:
           node-version: 22
       - run: npm test
+
+  dotnet:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - run: dotnet run --project dotnet/tests/Aqevyn.SmokeTests.csproj
