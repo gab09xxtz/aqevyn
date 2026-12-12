@@ -2,6 +2,8 @@
 
 #include "CoreMinimal.h"
 
+class FJsonObject;
+
 class AQEVYN_API FAqevynClient
 {
 public:
