@@ -75,7 +75,7 @@ JavaScript tests:
 
     npm test
 
-The JavaScript test suite does not compile or runtime-test the Unity, Unreal, or Godot integrations. Those engine integrations remain preview until tested in their respective toolchains.
+The JavaScript test suite does not compile or runtime-test the Unity, Unreal, or Godot integrations. Those engine integrations remain preview until tested in their respective toolchains. JavaScript token refresh is single-flight: simultaneous requests share one refresh operation rather than racing multiple refresh calls.
 
 ## License
 

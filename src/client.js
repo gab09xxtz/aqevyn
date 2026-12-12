@@ -44,6 +44,7 @@ export class Aqevyn {
     this.fetch = fetchImplementation;
     this.cachedAccessToken = null;
     this.cachedAccessTokenExpiresAt = 0;
+    this.refreshPromise = null;
   }
 
   async getGameAchievements() {
@@ -103,32 +104,42 @@ export class Aqevyn {
     }
 
     if (this.cachedAccessTokenExpiresAt <= Math.floor(Date.now() / 1000) + 120) {
-      let response;
-      try {
-        response = await this.fetch(
-          `${this.apiUrl}/api/games/${encodeURIComponent(this.gameSlug)}/achievement-token/refresh`,
-          {
-            method: "POST",
-            headers: { ...DEFAULT_HEADERS, authorization: `Bearer ${this.cachedAccessToken}` },
-            body: "{}"
+      if (!this.refreshPromise) {
+        this.refreshPromise = (async () => {
+          let response;
+          try {
+            response = await this.fetch(
+              `${this.apiUrl}/api/games/${encodeURIComponent(this.gameSlug)}/achievement-token/refresh`,
+              {
+                method: "POST",
+                headers: { ...DEFAULT_HEADERS, authorization: `Bearer ${this.cachedAccessToken}` },
+                body: "{}"
+              }
+            );
+          } catch (cause) {
+            throw new AqevynError("Could not refresh the AQEVYN game session.", { cause });
           }
-        );
-      } catch (cause) {
-        throw new AqevynError("Could not refresh the AQEVYN game session.", { cause });
+          const raw = await response.text();
+          let data = null;
+          try { data = raw ? JSON.parse(raw) : null; } catch { data = { message: raw }; }
+          if (!response.ok || typeof data?.accessToken !== "string" || !data.accessToken) {
+            throw new AqevynApiError(
+              data?.error || data?.message || "The AQEVYN game session expired. Restart the game from AQEVYN Launcher.",
+              { status: response.status, code: data?.code, details: data?.details }
+            );
+          }
+          const expiry = readJwtExpiry(data.accessToken);
+          if (!expiry) throw new AqevynError("AQEVYN returned an invalid refreshed game token.");
+          this.cachedAccessToken = data.accessToken;
+          this.cachedAccessTokenExpiresAt = expiry;
+          return data.accessToken;
+        })();
       }
-      const raw = await response.text();
-      let data = null;
-      try { data = raw ? JSON.parse(raw) : null; } catch { data = { message: raw }; }
-      if (!response.ok || typeof data?.accessToken !== "string" || !data.accessToken) {
-        throw new AqevynApiError(
-          data?.error || data?.message || "The AQEVYN game session expired. Restart the game from AQEVYN Launcher.",
-          { status: response.status, code: data?.code, details: data?.details }
-        );
+      try {
+        await this.refreshPromise;
+      } finally {
+        this.refreshPromise = null;
       }
-      const expiry = readJwtExpiry(data.accessToken);
-      if (!expiry) throw new AqevynError("AQEVYN returned an invalid refreshed game token.");
-      this.cachedAccessToken = data.accessToken;
-      this.cachedAccessTokenExpiresAt = expiry;
     }
     return this.cachedAccessToken;
   }
