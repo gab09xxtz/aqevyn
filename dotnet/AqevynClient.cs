@@ -6,7 +6,7 @@ using System.Text.Json;
 namespace AQEVYN;
 
 /// <summary>Client for AQEVYN game achievements. Requires the short-lived token injected by AQEVYN Launcher.</summary>
-public sealed class AqevynClient
+public sealed class AqevynClient : IDisposable
 {
     private readonly HttpClient _http;
     private readonly bool _ownsHttp;
