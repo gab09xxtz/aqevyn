@@ -1,6 +1,7 @@
 #include "AqevynClient.h"
 
 #include "HttpModule.h"
+#include "GenericPlatform/GenericPlatformHttp.h"
 #include "Interfaces/IHttpRequest.h"
 #include "Interfaces/IHttpResponse.h"
 #include "HAL/PlatformMisc.h"
@@ -148,25 +149,26 @@ void FAqevynClient::Send(const FString& Path, const FString& Verb, const FString
         Request->SetHeader(TEXT("Content-Type"), TEXT("application/json"));
         Request->SetContentAsString(Body);
     }
+    TSharedRef<FCompletion> SharedCompletion = MakeShared<FCompletion>(MoveTemp(Completion));
     Request->OnProcessRequestComplete().BindLambda(
-        [Completion = MoveTemp(Completion)](FHttpRequestPtr HttpRequest, FHttpResponsePtr Response, bool bConnected) mutable
+        [SharedCompletion](FHttpRequestPtr HttpRequest, FHttpResponsePtr Response, bool bConnected)
         {
             if (!bConnected || !Response.IsValid())
             {
-                Completion(false, TEXT("Could not reach the AQEVYN API."));
+                (*SharedCompletion)(false, TEXT("Could not reach the AQEVYN API."));
                 return;
             }
             const int32 Status = Response->GetResponseCode();
             const FString Content = Response->GetContentAsString();
             if (Status < 200 || Status >= 300)
             {
-                Completion(false, FString::Printf(TEXT("AQEVYN API error (%d): %s"), Status, *Content));
+                (*SharedCompletion)(false, FString::Printf(TEXT("AQEVYN API error (%d): %s"), Status, *Content));
                 return;
             }
-            Completion(true, Content);
+            (*SharedCompletion)(true, Content);
         });
     if (!Request->ProcessRequest())
-        Completion(false, TEXT("Could not start the AQEVYN HTTP request."));
+        (*SharedCompletion)(false, TEXT("Could not start the AQEVYN HTTP request."));
 }
 
 int64 FAqevynClient::ReadJwtExpiry(const FString& Token)
