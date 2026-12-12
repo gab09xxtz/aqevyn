@@ -27,3 +27,11 @@ jobs:
         with:
           dotnet-version: 8.0.x
       - run: dotnet run --project dotnet/tests/Aqevyn.SmokeTests.csproj
+
+  cpp-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile native C++ SDK smoke test
+        shell: cmd
+        run: cl /nologo /std:c++17 /EHsc /c cpp\windows\tests\smoke.cpp /Fo:aqevyn-smoke.obj

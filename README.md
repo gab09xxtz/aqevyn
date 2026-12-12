@@ -8,7 +8,7 @@ Official game integrations for the AQEVYN platform. The SDKs share one language-
 | --- | --- | --- |
 | JavaScript / TypeScript | npm package \`aqevyn\` and \`src/\` | v0.1.0 — implementation and Node.js tests |
 | C# / .NET 8+ | \`dotnet/\` | Standalone client added; smoke tests run in CI |
-| C++ / Windows | \`cpp/windows/\` | Native client integration in progress |
+| C++ / Windows | \`cpp/windows/\` | Header-only native client; compile check in CI |
 | Unity / C# | \`unity/\` | Preview — Unity build/runtime verification pending |
 | Unreal Engine / C++ | \`unreal/\` | Preview — Unreal build/runtime verification pending |
 | Godot 4 / GDScript | \`godot/\` | Preview — Godot runtime verification pending |
@@ -35,6 +35,10 @@ See the JavaScript API and TypeScript declarations in src/.
 ## C# / .NET
 
 The standalone .NET 8+ client does not require Unity or Unreal. See [dotnet/README.md](dotnet/README.md).
+
+## C++ / Windows
+
+The native C++17 client does not require Unreal Engine. See [cpp/windows/README.md](cpp/windows/README.md).
 
 ## Unity
 
@@ -85,7 +89,7 @@ Run the standalone .NET smoke tests:
 
     dotnet run --project dotnet/tests/Aqevyn.SmokeTests.csproj
 
-The JavaScript and .NET test suites verify client behavior with mocked HTTP responses. They do not prove that the production AQEVYN backend is deployed or that real player accounts can unlock achievements. Unity, Unreal, and Godot integrations remain previews until tested in their respective toolchains.
+The JavaScript and .NET test suites verify client behavior with mocked HTTP responses. The Windows C++ job compiles the header smoke test; it does not make live API requests. These checks do not prove that the production AQEVYN backend is deployed or that real player accounts can unlock achievements. Unity, Unreal, and Godot integrations remain previews until tested in their respective toolchains.
 
 ## License
 
