@@ -111,29 +111,42 @@ void FAqevynClient::ResolveAccessToken(TFunction<void(bool, const FString&)> Com
         return;
     }
 
+    RefreshWaiters.Add(MoveTemp(Completion));
+    if (bRefreshInProgress) return;
+    bRefreshInProgress = true;
+
     Send(TEXT("/api/games/") + EscapePath(GameSlug) + TEXT("/achievement-token/refresh"),
         TEXT("POST"), TEXT("{}"), AccessToken,
-        [this, Completion = MoveTemp(Completion)](bool bOk, const FString& Response) mutable
+        [this](bool bOk, const FString& Response)
         {
-            if (!bOk)
+            bool bSuccess = bOk;
+            FString Result = Response;
+            if (bSuccess)
             {
-                Completion(false, Response);
-                return;
+                TSharedPtr<FJsonObject> Json;
+                const TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(Response);
+                FString NewToken;
+                if (FJsonSerializer::Deserialize(Reader, Json) && Json.IsValid())
+                    Json->TryGetStringField(TEXT("accessToken"), NewToken);
+                const int64 NewExpiry = ReadJwtExpiry(NewToken);
+                if (NewToken.IsEmpty() || NewExpiry == 0)
+                {
+                    bSuccess = false;
+                    Result = TEXT("AQEVYN returned an invalid refreshed game token.");
+                }
+                else
+                {
+                    AccessToken = NewToken;
+                    TokenExpiresAt = NewExpiry;
+                    Result = AccessToken;
+                }
             }
-            TSharedPtr<FJsonObject> Json;
-            const TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(Response);
-            FString NewToken;
-            if (FJsonSerializer::Deserialize(Reader, Json) && Json.IsValid())
-                Json->TryGetStringField(TEXT("accessToken"), NewToken);
-            const int64 NewExpiry = ReadJwtExpiry(NewToken);
-            if (NewToken.IsEmpty() || NewExpiry == 0)
-            {
-                Completion(false, TEXT("AQEVYN returned an invalid refreshed game token."));
-                return;
-            }
-            AccessToken = NewToken;
-            TokenExpiresAt = NewExpiry;
-            Completion(true, AccessToken);
+
+            bRefreshInProgress = false;
+            TArray<TFunction<void(bool, const FString&)>> Waiters = MoveTemp(RefreshWaiters);
+            RefreshWaiters.Reset();
+            for (TFunction<void(bool, const FString&)>& Waiter : Waiters)
+                Waiter(bSuccess, Result);
         });
 }
 

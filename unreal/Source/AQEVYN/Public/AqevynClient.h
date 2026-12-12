@@ -22,6 +22,8 @@ private:
     FString GameSlug;
     FString AccessToken;
     int64 TokenExpiresAt = 0;
+    bool bRefreshInProgress = false;
+    TArray<TFunction<void(bool, const FString&)>> RefreshWaiters;
 
     void AuthorizedRequest(const FString& Path, const FString& Verb, const FString& Body, FCompletion Completion);
     void ResolveAccessToken(TFunction<void(bool, const FString&)> Completion);

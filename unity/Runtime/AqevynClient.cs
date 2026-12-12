@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
 using UnityEngine.Networking;
@@ -11,6 +12,8 @@ namespace AQEVYN
     {
         private string apiUrl, gameSlug, accessToken;
         private long tokenExpiresAt;
+        private bool refreshInProgress;
+        private readonly List<Action<string, string>> refreshWaiters = new List<Action<string, string>>();
 
         [Serializable] private sealed class UnlockPayload { public string game_slug; public string achievement_id; }
         [Serializable] private sealed class ProgressPayload { public string game_slug; public string achievement_id; public double progress; }
@@ -76,18 +79,36 @@ namespace AQEVYN
         private IEnumerator ResolveAccessToken(Action<string, string> completed)
         {
             if (string.IsNullOrEmpty(accessToken)) { completed(null, "AQEVYN access token is unavailable."); yield break; }
-            if (tokenExpiresAt == 0 || tokenExpiresAt > DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 120) { completed(accessToken, null); yield break; }
+            if (tokenExpiresAt == 0 || tokenExpiresAt > DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 120)
+            { completed(accessToken, null); yield break; }
+
+            refreshWaiters.Add(completed);
+            if (refreshInProgress) yield break;
+            refreshInProgress = true;
+
             string response = null, error = null;
             yield return StartCoroutine(Send("/api/games/" + UnityWebRequest.EscapeURL(gameSlug) + "/achievement-token/refresh", "POST", "{}", accessToken,
                 (value, failure) => { response = value; error = failure; }));
-            if (error != null) { completed(null, error); yield break; }
-            string renewed = null;
-            try { renewed = JsonUtility.FromJson<TokenResponse>(response)?.accessToken; } catch { }
-            long expiry = ReadJwtExpiry(renewed);
-            if (string.IsNullOrEmpty(renewed) || expiry == 0) { completed(null, "AQEVYN returned an invalid refreshed game token."); yield break; }
-            accessToken = renewed;
-            tokenExpiresAt = expiry;
-            completed(accessToken, null);
+
+            string resultToken = null;
+            if (error == null)
+            {
+                string renewed = null;
+                try { renewed = JsonUtility.FromJson<TokenResponse>(response)?.accessToken; } catch { }
+                long expiry = ReadJwtExpiry(renewed);
+                if (string.IsNullOrEmpty(renewed) || expiry == 0) error = "AQEVYN returned an invalid refreshed game token.";
+                else
+                {
+                    accessToken = renewed;
+                    tokenExpiresAt = expiry;
+                    resultToken = accessToken;
+                }
+            }
+
+            refreshInProgress = false;
+            var waiters = new List<Action<string, string>>(refreshWaiters);
+            refreshWaiters.Clear();
+            foreach (var waiter in waiters) waiter?.Invoke(resultToken, error);
         }
 
         private IEnumerator Send(string path, string method, string body, string token, Action<string, string> completed)

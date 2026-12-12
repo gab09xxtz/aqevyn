@@ -33,7 +33,7 @@ Create the client once from a bootstrap MonoBehaviour:
 - Unlock(achievementId, onSuccess, onError)
 - SetProgress(achievementId, progress, onSuccess, onError)
 
-Callbacks receive the raw JSON response or an error message. The client refreshes the short-lived game token shortly before expiry.
+Callbacks receive the raw JSON response or an error message. The client refreshes the short-lived game token shortly before expiry. Concurrent requests share a single refresh operation.
 
 ## Requirements
 

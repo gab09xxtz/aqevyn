@@ -29,7 +29,7 @@ This folder is an Unreal Engine runtime plugin. Copy the AQEVYN folder into your
 - Unlock(AchievementId, Completion)
 - SetProgress(AchievementId, Progress, Completion)
 
-Completion receives a success flag and the raw JSON response or error message. Requests are asynchronous and use Unreal's HTTP module. The client refreshes the scoped game token shortly before expiry.
+Completion receives a success flag and the raw JSON response or error message. Requests are asynchronous and use Unreal's HTTP module. The client refreshes the scoped game token shortly before expiry. Concurrent requests share a single refresh operation.
 
 ## Requirements
 
