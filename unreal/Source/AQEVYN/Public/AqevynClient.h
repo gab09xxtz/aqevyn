@@ -2,7 +2,7 @@
 
 #include "CoreMinimal.h"
 
-class FAqevynClient
+class AQEVYN_API FAqevynClient
 {
 public:
     using FCompletion = TFunction<void(bool bSuccess, const FString& JsonOrError)>;
