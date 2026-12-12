@@ -32,6 +32,7 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: ilammy/msvc-dev-cmd@v1
       - name: Compile native C++ SDK smoke test
         shell: cmd
-        run: cl /nologo /std:c++17 /EHsc /c cpp\windows\tests\smoke.cpp /Fo:aqevyn-smoke.obj
+        run: cl /nologo /std:c++17 /EHsc /c cpp\windows\tests\smoke.cpp /Foaqevyn-smoke.obj
