@@ -14,9 +14,9 @@ Official game integrations for the AQEVYN platform. The SDKs share one language-
 
 ## JavaScript / TypeScript
 
-Install the JavaScript package:
+The JavaScript package is currently in early development and has not been published to npm yet. Clone this repository and install it from the local folder while developing:
 
-    npm install aqevyn
+    npm install /path/to/aqevyn
 
 When launched by AQEVYN Launcher:
 
