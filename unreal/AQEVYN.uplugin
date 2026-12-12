@@ -1,0 +1,17 @@
+{
+  "FileVersion": 3,
+  "Version": 1,
+  "VersionName": "0.1.0",
+  "FriendlyName": "AQEVYN Achievements",
+  "Description": "Connect Unreal Engine games to AQEVYN achievements.",
+  "Category": "Online Platform",
+  "CreatedBy": "AQEVYN",
+  "CanContainContent": false,
+  "Modules": [
+    {
+      "Name": "AQEVYN",
+      "Type": "Runtime",
+      "LoadingPhase": "Default"
+    }
+  ]
+}
