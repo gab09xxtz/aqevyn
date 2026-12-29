@@ -7,7 +7,9 @@
 #include <winhttp.h>
 
 #include <cstdint>
+#include <locale>
 #include <mutex>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -36,6 +38,36 @@ public:
         return true;
     }
 
+    // Queue unlock and progress writes when the API is unreachable. Default: disabled.
+    void set_queue_on_network_failure(bool enabled) {
+        std::lock_guard<std::mutex> guard(queue_mutex_);
+        queue_on_network_failure_ = enabled;
+    }
+
+    std::size_t pending_count() const {
+        std::lock_guard<std::mutex> guard(queue_mutex_);
+        return pending_.size();
+    }
+
+    // Replay queued writes in order. Stops at the first failed operation and keeps the rest.
+    bool flush_pending(std::string* error = nullptr) {
+        for (;;) {
+            PendingRequest next;
+            {
+                std::lock_guard<std::mutex> guard(queue_mutex_);
+                if (pending_.empty()) {
+                    set_error(error, "");
+                    return true;
+                }
+                next = pending_.front();
+            }
+            std::string response;
+            if (!request("POST", next.path, next.body, response, error)) return false;
+            std::lock_guard<std::mutex> guard(queue_mutex_);
+            if (!pending_.empty()) pending_.erase(pending_.begin());
+        }
+    }
+
     bool get_game_achievements(std::string& response, std::string* error = nullptr) {
         return request("GET", "/api/games/" + url_encode(game_slug_) + "/achievements", "", response, error);
     }
@@ -45,35 +77,73 @@ public:
     }
 
     bool unlock(const std::string& achievement_id, std::string& response, std::string* error = nullptr) {
-        if (achievement_id.empty()) {
+        return unlock(achievement_id, std::string(), response, error);
+    }
+
+    // metadata_json is an optional raw JSON object string, for example "{\"source\":\"level_1\"}".
+    bool unlock(const std::string& achievement_id, const std::string& metadata_json,
+        std::string& response, std::string* error = nullptr) {
+        if (is_blank(achievement_id)) {
             set_error(error, "achievement_id must be a non-empty string.");
             return false;
         }
+        if (!metadata_json.empty() && !valid_metadata(metadata_json)) {
+            set_error(error, "metadata_json must be a JSON object string.");
+            return false;
+        }
         const std::string body = "{\"game_slug\":\"" + json_escape(game_slug_) +
-            "\",\"achievement_id\":\"" + json_escape(achievement_id) + "\"}";
-        return request("POST", "/api/achievements/unlock", body, response, error);
+            "\",\"achievement_id\":\"" + json_escape(achievement_id) + "\"" +
+            metadata_field(metadata_json) + "}";
+        return write_request("/api/achievements/unlock", body, response, error);
     }
 
-    bool set_progress(const std::string& achievement_id, double progress, std::string& response, std::string* error = nullptr) {
-        if (achievement_id.empty() || progress < 0.0 || progress != progress || progress > 1.7976931348623157e308) {
+    bool set_progress(const std::string& achievement_id, double progress,
+        std::string& response, std::string* error = nullptr) {
+        return set_progress(achievement_id, progress, std::string(), response, error);
+    }
+
+    bool set_progress(const std::string& achievement_id, double progress, const std::string& metadata_json,
+        std::string& response, std::string* error = nullptr) {
+        if (is_blank(achievement_id) || progress < 0.0 || progress != progress || progress > 1.7976931348623157e308) {
             set_error(error, "achievement_id and a finite non-negative progress value are required.");
+            return false;
+        }
+        if (!metadata_json.empty() && !valid_metadata(metadata_json)) {
+            set_error(error, "metadata_json must be a JSON object string.");
             return false;
         }
         const std::string body = "{\"game_slug\":\"" + json_escape(game_slug_) +
             "\",\"achievement_id\":\"" + json_escape(achievement_id) +
-            "\",\"progress\":" + std::to_string(progress) + "}";
-        return request("POST", "/api/achievements/progress", body, response, error);
+            "\",\"progress\":" + format_number(progress) +
+            metadata_field(metadata_json) + "}";
+        return write_request("/api/achievements/progress", body, response, error);
     }
 
 private:
+    struct PendingRequest {
+        std::string path;
+        std::string body;
+    };
+
     std::string api_url_;
     std::string game_slug_;
     std::string access_token_;
     std::int64_t token_expires_at_ = 0;
     std::mutex token_mutex_;
+    mutable std::mutex queue_mutex_;
+    bool queue_on_network_failure_ = false;
+    std::vector<PendingRequest> pending_;
 
     static void set_error(std::string* target, const std::string& value) {
         if (target) *target = value;
+    }
+
+    static std::string format_number(double value) {
+        std::ostringstream stream;
+        stream.imbue(std::locale::classic());
+        stream.precision(17);
+        stream << value;
+        return stream.str();
     }
 
     static std::string environment(const char* name) {
@@ -88,6 +158,32 @@ private:
     static std::string trim_slashes(std::string value) {
         while (!value.empty() && value.back() == '/') value.pop_back();
         return value;
+    }
+
+    static bool is_blank(const std::string& value) {
+        for (unsigned char c : value) {
+            if (c != ' ' && c != '\t' && c != '\r' && c != '\n') return false;
+        }
+        return true;
+    }
+
+    static std::string trim(const std::string& value) {
+        size_t start = 0;
+        size_t end = value.size();
+        while (start < end && (value[start] == ' ' || value[start] == '\t' || value[start] == '\r' || value[start] == '\n')) ++start;
+        while (end > start && (value[end - 1] == ' ' || value[end - 1] == '\t' || value[end - 1] == '\r' || value[end - 1] == '\n')) --end;
+        return value.substr(start, end - start);
+    }
+
+    static bool valid_metadata(const std::string& value) {
+        const std::string trimmed = trim(value);
+        return trimmed.size() >= 2 && trimmed.front() == '{' && trimmed.back() == '}';
+    }
+
+    static std::string metadata_field(const std::string& value) {
+        const std::string trimmed = trim(value);
+        if (trimmed.empty()) return {};
+        return ",\"metadata\":" + trimmed;
     }
 
     static std::wstring widen(const std::string& value) {
@@ -218,19 +314,26 @@ private:
         return false;
     }
 
-    bool refresh_token(std::string* error) {
+    bool refresh_token(std::string& token, std::string* error, bool* transport_failure) {
         std::lock_guard<std::mutex> guard(token_mutex_);
+        if (access_token_.empty()) {
+            set_error(error, "AQEVYN client is not initialized.");
+            return false;
+        }
         FILETIME ft{};
         GetSystemTimeAsFileTime(&ft);
         ULARGE_INTEGER ticks{};
         ticks.LowPart = ft.dwLowDateTime;
         ticks.HighPart = ft.dwHighDateTime;
         const std::int64_t unix_now = static_cast<std::int64_t>(ticks.QuadPart / 10000000ULL - 11644473600ULL);
-        if (token_expires_at_ > unix_now + 120) return true;
+        if (token_expires_at_ > unix_now + 120) {
+            token = access_token_;
+            return true;
+        }
 
         std::string response;
         if (!http_request("POST", "/api/games/" + url_encode(game_slug_) + "/achievement-token/refresh",
-            "{}", access_token_, response, error)) return false;
+            "{}", access_token_, response, error, transport_failure)) return false;
 
         std::string renewed;
         if (!json_string_field(response, "accessToken", renewed)) {
@@ -244,21 +347,49 @@ private:
         }
         access_token_ = renewed;
         token_expires_at_ = expiry;
+        token = access_token_;
         return true;
     }
 
     bool request(const char* method, const std::string& path, const std::string& body,
-        std::string& response, std::string* error) {
-        if (api_url_.empty() || game_slug_.empty() || access_token_.empty()) {
+        std::string& response, std::string* error, bool* transport_failure = nullptr) {
+        if (transport_failure) *transport_failure = false;
+        if (api_url_.empty() || game_slug_.empty()) {
             set_error(error, "AQEVYN client is not initialized.");
             return false;
         }
-        if (!refresh_token(error)) return false;
-        return http_request(method, path, body, access_token_, response, error);
+        // Copy the token under the mutex so concurrent worker threads never send a token
+        // while another thread is replacing it during a refresh.
+        std::string token;
+        if (!refresh_token(token, error, transport_failure)) return false;
+        return http_request(method, path, body, token, response, error, transport_failure);
+    }
+
+    bool write_request(const std::string& path, const std::string& body,
+        std::string& response, std::string* error) {
+        bool transport_failure = false;
+        if (request("POST", path, body, response, error, &transport_failure)) return true;
+
+        bool queued = false;
+        {
+            std::lock_guard<std::mutex> guard(queue_mutex_);
+            if (queue_on_network_failure_ && transport_failure) {
+                pending_.push_back(PendingRequest{ path, body });
+                queued = true;
+            }
+        }
+        if (queued) {
+            response = "{\"queued\":true}";
+            set_error(error, "");
+            return true;
+        }
+        return false;
     }
 
     bool http_request(const char* method, const std::string& path, const std::string& body,
-        const std::string& token, std::string& response, std::string* error) const {
+        const std::string& token, std::string& response, std::string* error,
+        bool* transport_failure = nullptr) const {
+        if (transport_failure) *transport_failure = false;
         const std::wstring url = widen(api_url_);
         URL_COMPONENTS parts{};
         parts.dwStructSize = sizeof(parts);
@@ -281,12 +412,17 @@ private:
 
         HINTERNET session = WinHttpOpen(L"AQEVYN-SDK/0.1", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
             WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
-        if (!session) { set_error(error, "Could not initialize WinHTTP."); return false; }
+        if (!session) {
+            set_error(error, "Could not initialize WinHTTP.");
+            if (transport_failure) *transport_failure = true;
+            return false;
+        }
         WinHttpSetTimeouts(session, 10000, 10000, 15000, 15000);
         HINTERNET connection = WinHttpConnect(session, host.c_str(), parts.nPort, 0);
         if (!connection) {
             WinHttpCloseHandle(session);
             set_error(error, "Could not connect to the AQEVYN API.");
+            if (transport_failure) *transport_failure = true;
             return false;
         }
         const DWORD flags = parts.nScheme == INTERNET_SCHEME_HTTPS ? WINHTTP_FLAG_SECURE : 0;
@@ -295,6 +431,7 @@ private:
         if (!request_handle) {
             WinHttpCloseHandle(connection); WinHttpCloseHandle(session);
             set_error(error, "Could not create the AQEVYN HTTP request.");
+            if (transport_failure) *transport_failure = true;
             return false;
         }
 
@@ -326,6 +463,7 @@ private:
 
         if (!ok) {
             set_error(error, "AQEVYN HTTP request failed.");
+            if (transport_failure) *transport_failure = true;
             return false;
         }
         if (status < 200 || status >= 300) {
