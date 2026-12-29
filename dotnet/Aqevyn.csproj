@@ -4,7 +4,30 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
+
+    <PackageId>aqevyn-dotnet</PackageId>
+    <Version>0.1.0</Version>
+    <Authors>AQEVYN</Authors>
+    <Company>AQEVYN</Company>
+    <Description>Official .NET 8 client for AQEVYN game achievements and player progress.</Description>
+    <PackageTags>aqevyn;game-sdk;achievements;gaming;dotnet</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/gab09xxtz/aqevyn</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/gab09xxtz/aqevyn</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageReleaseNotes>Initial public .NET SDK package.</PackageReleaseNotes>
+    <GeneratePackageOnBuild>false</GeneratePackageOnBuild>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <PackageOutputPath>./nupkg</PackageOutputPath>
   </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="\" />
+    <None Include="../LICENSE" Pack="true" PackagePath="\" />
+  </ItemGroup>
+
   <ItemGroup>
     <Compile Remove="tests/**/*.cs" />
   </ItemGroup>
