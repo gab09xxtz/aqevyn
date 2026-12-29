@@ -132,16 +132,16 @@ using (var authHttp = new HttpClient(new StubHandler(request =>
         unauthorizedRefreshCalls++;
         return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
         {
-            Content = new StringContent($"{{""accessToken"":""{freshToken}""}}", Encoding.UTF8, "application/json")
+            Content = new StringContent($"{{\"accessToken\":\"{freshToken}\"}}", Encoding.UTF8, "application/json")
         });
     }
 
     unauthorizedApiCalls++;
     return Task.FromResult(unauthorizedApiCalls == 1
         ? new HttpResponseMessage(HttpStatusCode.Unauthorized)
-          { Content = new StringContent("{""error"":""expired""}", Encoding.UTF8, "application/json") }
+          { Content = new StringContent("{\"error\":\"expired\"}", Encoding.UTF8, "application/json") }
         : new HttpResponseMessage(HttpStatusCode.OK)
-          { Content = new StringContent("{""ok"":true}", Encoding.UTF8, "application/json") });
+          { Content = new StringContent("{\"ok\":true}", Encoding.UTF8, "application/json") });
 })))
 using (var authClient = new AqevynClient("https://api.example.test", "demo-game", oldToken, authHttp))
 {
