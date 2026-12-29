@@ -96,7 +96,7 @@ Catch \`AqevynApiException\` for HTTP errors and inspect \`StatusCode\` and \`Co
 From the repository root:
 
 \`\`\`bash
-dotnet test dotnet/tests/Aqevyn.SmokeTests.csproj
+dotnet run --project dotnet/tests/Aqevyn.SmokeTests.csproj
 dotnet pack dotnet/Aqevyn.csproj -c Release
 \`\`\`
 
