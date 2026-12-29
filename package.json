@@ -21,7 +21,8 @@
     "node": ">=18"
   },
   "scripts": {
-    "test": "node --test"
+    "test": "node --test",
+    "mock-server": "node tools/mock-server.mjs"
   },
   "keywords": [
     "aqevyn",

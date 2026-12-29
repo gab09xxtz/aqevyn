@@ -1,0 +1,13 @@
+{
+  "name": "com.aqevyn.sdk",
+  "version": "0.1.0",
+  "displayName": "AQEVYN Achievements SDK",
+  "description": "Unity client for AQEVYN game achievements. Requires the short-lived token injected by AQEVYN Launcher.",
+  "unity": "2021.3",
+  "license": "MIT",
+  "keywords": [
+    "aqevyn",
+    "achievements",
+    "sdk"
+  ]
+}

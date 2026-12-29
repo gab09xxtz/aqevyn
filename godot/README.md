@@ -22,10 +22,23 @@ Copy addons/aqevyn/aqevyn_client.gd into your project at the same path. Godot re
 
 - get_game_achievements() -> Dictionary
 - get_player_achievements() -> Dictionary
-- unlock(achievement_id: String) -> Dictionary
-- set_progress(achievement_id: String, progress: float) -> Dictionary
+- unlock(achievement_id: String, metadata: Dictionary = {}) -> Dictionary
+- set_progress(achievement_id: String, progress: float, metadata: Dictionary = {}) -> Dictionary
+- flush_pending() -> Dictionary
+- pending_count() -> int
 
-Methods are asynchronous and must be called with await. Failed requests return a Dictionary containing _error and status.
+Methods are asynchronous and must be called with await. Failed requests return a Dictionary containing _error and status, plus code and details when the API provides them.
+
+## Metadata and offline queue
+
+    var result := await aqevyn.unlock("first_win", {"source": "level_1"})
+    await aqevyn.set_progress("collector", 3.0, {"zone": "forest"})
+
+Set `aqevyn.queue_on_network_failure = true` to queue unlock and progress writes when the API is unreachable or returns 5xx. A queued call returns `{"queued": true}`. Replay the queue at the end of the session:
+
+    var flushed := await aqevyn.flush_pending()
+
+Requests use a 15 second timeout.
 
 ## Requirements
 
