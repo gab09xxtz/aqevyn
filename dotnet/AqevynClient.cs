@@ -31,7 +31,7 @@ public sealed record AqevynFlushResult(int Sent, int Remaining);
 public sealed class AqevynClient : IDisposable
 {
     private static readonly JsonElement QueuedResponse =
-        JsonDocument.Parse("{""queued"":true}").RootElement.Clone();
+        JsonDocument.Parse("{\"queued\":true}").RootElement.Clone();
 
     private readonly HttpClient _http;
     private readonly bool _ownsHttp;
