@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using System.Text.Json;
 using AQEVYN;
 
 static string Token(long expiry)
@@ -55,6 +56,69 @@ try
 }
 catch (AqevynException) { invalidRejected = true; }
 Check(invalidRejected, "malformed access tokens are rejected");
+
+string? capturedUnlockBody = null;
+using (var metadataHttp = new HttpClient(new StubHandler(request =>
+{
+    capturedUnlockBody = request.Content?.ReadAsStringAsync().GetAwaiter().GetResult();
+    return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+    {
+        Content = new StringContent("{\"unlocked\":true}", Encoding.UTF8, "application/json")
+    });
+})))
+using (var metadataClient = new AqevynClient("https://api.example.test", "demo-game",
+    Token(DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 900), metadataHttp))
+{
+    await metadataClient.UnlockAsync("first_win", new Dictionary<string, string> { ["source"] = "test" });
+    using var parsed = JsonDocument.Parse(capturedUnlockBody!);
+    Check(parsed.RootElement.GetProperty("metadata").GetProperty("source").GetString() == "test",
+        "unlock sends optional metadata");
+}
+
+var retryCount = 0;
+using (var retryHttp = new HttpClient(new StubHandler(_ =>
+{
+    retryCount++;
+    if (retryCount < 3)
+        return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)
+        {
+            Content = new StringContent("{\"error\":\"Unavailable\"}", Encoding.UTF8, "application/json")
+        });
+    return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+    {
+        Content = new StringContent("{\"achievements\":[]}", Encoding.UTF8, "application/json")
+    });
+})))
+using (var retryClient = new AqevynClient("https://api.example.test", "demo-game",
+    Token(DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 900), retryHttp,
+    new AqevynOptions { RetryDelay = TimeSpan.FromMilliseconds(1), MaxRetries = 2 }))
+{
+    await retryClient.GetGameAchievementsAsync();
+    Check(retryCount == 3, "transient server errors are retried");
+}
+
+var online = false;
+var flushedCount = 0;
+using (var queueHttp = new HttpClient(new StubHandler(_ =>
+{
+    if (!online) throw new HttpRequestException("offline");
+    flushedCount++;
+    return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+    {
+        Content = new StringContent("{\"unlocked\":true}", Encoding.UTF8, "application/json")
+    });
+})))
+using (var queueClient = new AqevynClient("https://api.example.test", "demo-game",
+    Token(DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 900), queueHttp,
+    new AqevynOptions { MaxRetries = 0, QueueOnNetworkFailure = true }))
+{
+    using var queued = await queueClient.UnlockAsync("first_win");
+    Check(queued.RootElement.GetProperty("queued").GetBoolean(), "unlock is queued on network failure");
+    Check(queueClient.PendingCount == 1, "queued operation is counted");
+    online = true;
+    var flushed = await queueClient.FlushPendingAsync();
+    Check(flushed.Sent == 1 && flushed.Remaining == 0 && flushedCount == 1, "queued operation is replayed");
+}
 
 Console.WriteLine("All AQEVYN .NET smoke tests passed.");
 

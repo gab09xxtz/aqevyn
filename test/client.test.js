@@ -128,3 +128,123 @@ test("shares one token refresh between concurrent API requests", async () => {
   await Promise.all([client.getGameAchievements(), client.getPlayerAchievements()]);
   assert.equal(refreshCalls, 1);
 });
+
+test("retries a transient server error and then succeeds", async () => {
+  let calls = 0;
+  const client = makeClient(async () => {
+    calls++;
+    if (calls < 3) return new Response(JSON.stringify({ error: "Unavailable" }), { status: 503 });
+    return new Response(JSON.stringify({ achievements: [] }), { status: 200 });
+  }, { retryDelayMs: 1 });
+
+  const result = await client.getGameAchievements();
+  assert.deepEqual(result, { achievements: [] });
+  assert.equal(calls, 3);
+});
+
+test("stops retrying after maxRetries is reached", async () => {
+  let calls = 0;
+  const client = makeClient(async () => {
+    calls++;
+    return new Response(JSON.stringify({ error: "Unavailable" }), { status: 503 });
+  }, { retryDelayMs: 1, maxRetries: 1 });
+
+  await assert.rejects(() => client.getGameAchievements(), AqevynApiError);
+  assert.equal(calls, 2);
+});
+
+test("does not retry a client error", async () => {
+  let calls = 0;
+  const client = makeClient(async () => {
+    calls++;
+    return new Response(JSON.stringify({ error: "Bad Request" }), { status: 400 });
+  }, { retryDelayMs: 1 });
+
+  await assert.rejects(() => client.getGameAchievements(), AqevynApiError);
+  assert.equal(calls, 1);
+});
+
+test("aborts a request through AbortSignal", async () => {
+  const controller = new AbortController();
+  const client = makeClient((_url, init) => new Promise((_resolve, reject) => {
+    init.signal.addEventListener("abort", () => reject(new Error("aborted")));
+  }), { timeoutMs: 0 });
+
+  const pending = client.getGameAchievements({ signal: controller.signal });
+  controller.abort();
+  await assert.rejects(() => pending, error => error instanceof AqevynError && /abort/i.test(error.message));
+});
+
+test("times out a hanging request", async () => {
+  const client = makeClient((_url, init) => new Promise((_resolve, reject) => {
+    init.signal.addEventListener("abort", () => reject(new Error("aborted")));
+  }), { timeoutMs: 20, maxRetries: 0 });
+
+  await assert.rejects(
+    () => client.getGameAchievements(),
+    error => error instanceof AqevynError && /timed out/i.test(error.message)
+  );
+});
+
+test("queues writes on network failure and flushes them later", async () => {
+  let online = false;
+  const client = makeClient(async url => {
+    if (!online) throw new Error("offline");
+    if (url.endsWith("/achievement-token/refresh")) {
+      return new Response(JSON.stringify({ accessToken: "renewed" }), { status: 200 });
+    }
+    return new Response(JSON.stringify({ unlocked: true }), { status: 200 });
+  }, { maxRetries: 0, queueOnNetworkFailure: true });
+
+  const queued = await client.unlock("first_win");
+  assert.deepEqual(queued, { queued: true });
+  assert.equal(client.pendingCount, 1);
+
+  online = true;
+  const flushed = await client.flushPending();
+  assert.deepEqual(flushed, { sent: 1, remaining: 0 });
+  assert.equal(client.pendingCount, 0);
+});
+
+test("replays queued writes in order and stops on failure", async () => {
+  const sent = [];
+  let online = false;
+  const client = makeClient(async (url, init) => {
+    if (!online) throw new Error("offline");
+    sent.push(JSON.parse(init.body));
+    if (sent.length === 1) return new Response(JSON.stringify({ error: "Bad Request" }), { status: 400 });
+    return new Response(JSON.stringify({ unlocked: true }), { status: 200 });
+  }, { maxRetries: 0, queueOnNetworkFailure: true });
+
+  await client.unlock("first_win");
+  await client.setProgress("collector", 3);
+  assert.equal(client.pendingCount, 2);
+
+  online = true;
+  await assert.rejects(() => client.flushPending(), AqevynApiError);
+  assert.equal(client.pendingCount, 2);
+  assert.equal(sent.length, 1);
+});
+
+test("refreshes and retries once when a cached token gets a 401", async () => {
+  const encode = value => Buffer.from(JSON.stringify(value)).toString("base64url");
+  const makeToken = exp => encode({ alg: "HS256", typ: "JWT" }) + "." + encode({ sub: "player", exp }) + ".sig";
+  const initialToken = makeToken(Math.floor(Date.now() / 1000) + 900);
+  const renewedToken = makeToken(Math.floor(Date.now() / 1000) + 1800);
+  const calls = [];
+  const client = makeClient(async (url, init) => {
+    calls.push({ url, init });
+    if (url.endsWith("/achievement-token/refresh")) {
+      return new Response(JSON.stringify({ accessToken: renewedToken }), { status: 200 });
+    }
+    if (init.headers.authorization === "Bearer " + initialToken) {
+      return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401 });
+    }
+    return new Response(JSON.stringify({ achievements: [] }), { status: 200 });
+  }, { getAccessToken: async () => initialToken });
+
+  const result = await client.getGameAchievements();
+  assert.deepEqual(result, { achievements: [] });
+  assert.equal(calls.length, 3);
+  assert.equal(calls[2].init.headers.authorization, "Bearer " + renewedToken);
+});
