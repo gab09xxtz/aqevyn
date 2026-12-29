@@ -120,6 +120,58 @@ using (var queueClient = new AqevynClient("https://api.example.test", "demo-game
     Check(flushed.Sent == 1 && flushed.Remaining == 0 && flushedCount == 1, "queued operation is replayed");
 }
 
+
+var unauthorizedApiCalls = 0;
+var unauthorizedRefreshCalls = 0;
+var oldToken = Token(DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 900);
+var freshToken = Token(DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 1800);
+using (var authHttp = new HttpClient(new StubHandler(request =>
+{
+    if (request.RequestUri!.AbsolutePath.EndsWith("/achievement-token/refresh"))
+    {
+        unauthorizedRefreshCalls++;
+        return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent($"{{""accessToken"":""{freshToken}""}}", Encoding.UTF8, "application/json")
+        });
+    }
+
+    unauthorizedApiCalls++;
+    return Task.FromResult(unauthorizedApiCalls == 1
+        ? new HttpResponseMessage(HttpStatusCode.Unauthorized)
+          { Content = new StringContent("{""error"":""expired""}", Encoding.UTF8, "application/json") }
+        : new HttpResponseMessage(HttpStatusCode.OK)
+          { Content = new StringContent("{""ok"":true}", Encoding.UTF8, "application/json") });
+})))
+using (var authClient = new AqevynClient("https://api.example.test", "demo-game", oldToken, authHttp))
+{
+    var result = await authClient.GetGameAchievementsAsync();
+    Check(result.GetProperty("ok").GetBoolean(), "401 triggers one token refresh and one request retry");
+    Check(unauthorizedRefreshCalls == 1 && unauthorizedApiCalls == 2,
+        "401 refresh is performed exactly once");
+}
+
+var insecureUrlRejected = false;
+try
+{
+    using var insecure = new AqevynClient("http://api.example.test", "demo-game",
+        Token(DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 900));
+}
+catch (ArgumentException) { insecureUrlRejected = true; }
+Check(insecureUrlRejected, "non-loopback HTTP API URLs are rejected");
+
+var invalidProgressRejected = false;
+try
+{
+    using var validationHttp = new HttpClient(new StubHandler(_ =>
+        Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK))));
+    using var validationClient = new AqevynClient("https://api.example.test", "demo-game",
+        Token(DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 900), validationHttp);
+    await validationClient.SetProgressAsync("collector", double.NaN);
+}
+catch (ArgumentOutOfRangeException) { invalidProgressRejected = true; }
+Check(invalidProgressRejected, "non-finite progress values are rejected");
+
 Console.WriteLine("All AQEVYN .NET smoke tests passed.");
 
 sealed class StubHandler(Func<HttpRequestMessage, Task<HttpResponseMessage>> send) : HttpMessageHandler
