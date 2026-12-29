@@ -1,65 +1,103 @@
 # AQEVYN .NET SDK
 
-A lightweight C# client for .NET 8+ applications and games. This is a standalone .NET library; it does not require Unity or Unreal Engine.
+Official standalone C# client for the AQEVYN game-achievement API. Targets .NET 8 and does not require Unity or Unreal Engine.
 
-## Setup
+## Install
 
-Add the `dotnet/AqevynClient.cs` file to your project, or reference the project:
+Once the package is published:
 
-```xml
-<ProjectReference Include="path/to/aqevyn/dotnet/Aqevyn.csproj" />
-```
+\`\`\`bash
+dotnet add package aqevyn-dotnet
+\`\`\`
 
-## Usage
+For repository development, reference \`Aqevyn.csproj\` directly.
 
-Start the game from AQEVYN Launcher so it receives the scoped environment token:
+## Quick start
 
-```csharp
+Launch the game through AQEVYN Launcher. The launcher supplies a short-lived, game-scoped token through environment variables:
+
+- \`AQEVYN_API_URL\`
+- \`AQEVYN_GAME_SLUG\`
+- \`AQEVYN_ACHIEVEMENT_TOKEN\`
+
+\`\`\`csharp
 using AQEVYN;
 
 using var aqevyn = AqevynClient.CreateFromLauncherEnvironment();
 
-await aqevyn.UnlockAsync("first_win");
-await aqevyn.SetProgressAsync("collector", 3);
-
 var definitions = await aqevyn.GetGameAchievementsAsync();
 var playerState = await aqevyn.GetPlayerAchievementsAsync();
-```
 
-For dependency injection or tests, pass an existing `HttpClient`:
+await aqevyn.UnlockAsync("first_win");
+await aqevyn.SetProgressAsync("collector", 3);
+\`\`\`
 
-```csharp
-var aqevyn = new AqevynClient(apiUrl, gameSlug, accessToken, httpClient);
-```
+## Existing HttpClient / dependency injection
 
-Metadata, retries and offline queue:
+\`\`\`csharp
+var client = new AqevynClient(
+    apiUrl,
+    gameSlug,
+    shortLivedGameToken,
+    httpClient,
+    new AqevynOptions { RequestTimeout = TimeSpan.FromSeconds(10) });
+\`\`\`
 
-```csharp
+When an \`HttpClient\` is supplied, its lifetime and configuration remain the caller's responsibility. The SDK does not dispose it.
+
+## Options and offline queue
+
+\`\`\`csharp
 var options = new AqevynOptions
 {
     MaxRetries = 2,
     RetryDelay = TimeSpan.FromMilliseconds(300),
+    RequestTimeout = TimeSpan.FromSeconds(15),
     QueueOnNetworkFailure = true
 };
-using var aqevyn = AqevynClient.CreateFromLauncherEnvironment(options: options);
 
-await aqevyn.UnlockAsync("first_win", new { source = "level_1" });
-await aqevyn.SetProgressAsync("collector", 3, new Dictionary<string, string> { ["zone"] = "forest" });
+using var client = AqevynClient.CreateFromLauncherEnvironment(options: options);
 
-// Replay writes that failed while offline.
-var result = await aqevyn.FlushPendingAsync();
-```
+await client.UnlockAsync("first_win", new { source = "level_1" });
+await client.SetProgressAsync("collector", 3, new { zone = "forest" });
+
+var result = await client.FlushPendingAsync();
+Console.WriteLine($"Sent: {result.Sent}; remaining: {result.Remaining}");
+\`\`\`
+
+The optional queue is in memory only: it is lost when the process exits. Flush it when connectivity returns and before the game exits. A queued result contains \`{ "queued": true }\`; it is not confirmation that the server accepted the achievement.
 
 ## Behavior
 
-- Uses the same REST endpoints and game-scoped JWT as the other AQEVYN clients.
-- Refreshes the token shortly before expiry.
-- Serializes concurrent refresh attempts with a semaphore.
-- Supports cancellation through `CancellationToken`.
-- Retries network errors, HTTP 429 and HTTP 5xx with exponential backoff (`AqevynOptions.MaxRetries`, `RetryDelay`).
-- Can queue unlock and progress writes on network failure (`AqevynOptions.QueueOnNetworkFailure`) and replay them with `FlushPendingAsync()`.
-- Accepts optional `metadata` on unlock and progress requests.
-- Throws `AqevynApiException` for non-success API responses, including HTTP status and API code when present.
-- Rejects malformed or non-expiring JWTs instead of silently treating them as permanent.
+- Refreshes the short-lived token shortly before expiry.
+- On HTTP 401, refreshes the token and retries the failed request once.
+- Coordinates concurrent token refreshes so parallel requests share the refreshed token.
+- Supports cancellation through \`CancellationToken\`.
+- Applies a 15-second per-request timeout by default.
+- Retries network errors, HTTP 408, HTTP 429 and HTTP 5xx with exponential backoff.
+- Preserves API status code and optional error code in \`AqevynApiException\`.
+- Supports optional JSON metadata for unlock and progress requests.
+- Validates achievement IDs, progress values, API URL and token expiry.
 
-Do not store permanent developer credentials in a game build. Client-reported achievements are not anti-cheat proof; validate competitive unlocks on a trusted game server.
+## Errors
+
+Catch \`AqevynApiException\` for HTTP errors and inspect \`StatusCode\` and \`Code\`. Catch \`AqevynException\` for SDK, network, timeout, or configuration errors. Cancellation requested by the caller is propagated as \`OperationCanceledException\`.
+
+## Security notes
+
+- Never ship permanent developer credentials or Worker secrets inside a game.
+- The launcher token is short-lived and scoped to one player and one game.
+- A game client is controlled by the player. Client-reported achievements are not proof against cheating. Validate competitive or high-value unlocks on a trusted game server.
+- Use HTTPS for production API URLs. Plain HTTP is accepted only for loopback development.
+- The offline queue is not durable and does not guarantee delivery.
+
+## Build and test
+
+From the repository root:
+
+\`\`\`bash
+dotnet test dotnet/tests/Aqevyn.SmokeTests.csproj
+dotnet pack dotnet/Aqevyn.csproj -c Release
+\`\`\`
+
+The tests use a mocked HTTP handler. They validate client behavior, not production backend availability.
