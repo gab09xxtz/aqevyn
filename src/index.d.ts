@@ -67,7 +67,7 @@ export interface AqevynOptions {
   fetch?: typeof fetch;
   /** Per-request timeout in milliseconds. Use 0 to disable. Default: 15000. */
   timeoutMs?: number;
-  /** Maximum retries after a network error, HTTP 429 or HTTP 5xx. Default: 2. */
+  /** Retries after a network error, HTTP 429 or HTTP 5xx. Default: 2. */
   maxRetries?: number;
   /** Base delay between retries in milliseconds. It doubles on each attempt. Default: 300. */
   retryDelayMs?: number;
