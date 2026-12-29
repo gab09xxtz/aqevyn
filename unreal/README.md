@@ -27,9 +27,26 @@ This folder is an Unreal Engine runtime plugin. Copy the AQEVYN folder into your
 - GetGameAchievements(Completion)
 - GetPlayerAchievements(Completion)
 - Unlock(AchievementId, Completion)
+- Unlock(AchievementId, MetadataJson, Completion)
 - SetProgress(AchievementId, Progress, Completion)
+- SetProgress(AchievementId, Progress, MetadataJson, Completion)
+- SetQueueOnNetworkFailure(bEnabled)
+- PendingCount()
+- FlushPending(Completion)
 
 Completion receives a success flag and the raw JSON response or error message. Requests are asynchronous and use Unreal's HTTP module. The client refreshes the scoped game token shortly before expiry. Concurrent requests share a single refresh operation.
+
+MetadataJson is an optional raw JSON object string:
+
+    Aqevyn.Unlock(TEXT("first_win"), TEXT("{\"source\":\"level_1\"}"), [](bool bSuccess, const FString& Result) { });
+
+The client keeps its token and queue state in shared state, so pending HTTP callbacks stay valid even if the FAqevynClient object is destroyed before the response arrives.
+
+Set the queue on and replay at the end of the session:
+
+    Aqevyn.SetQueueOnNetworkFailure(true);
+    // A queued write returns success with {"queued":true}.
+    Aqevyn.FlushPending([](bool bSuccess, const FString& Result) { });
 
 ## Requirements
 
