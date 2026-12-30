@@ -112,8 +112,8 @@ using (var queueClient = new AqevynClient("https://api.example.test", "demo-game
     Token(DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 900), queueHttp,
     new AqevynOptions { MaxRetries = 0, QueueOnNetworkFailure = true }))
 {
-    using var queued = await queueClient.UnlockAsync("first_win");
-    Check(queued.RootElement.GetProperty("queued").GetBoolean(), "unlock is queued on network failure");
+    var queued = await queueClient.UnlockAsync("first_win");
+    Check(queued.GetProperty("queued").GetBoolean(), "unlock is queued on network failure");
     Check(queueClient.PendingCount == 1, "queued operation is counted");
     online = true;
     var flushed = await queueClient.FlushPendingAsync();
