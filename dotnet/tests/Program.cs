@@ -145,7 +145,7 @@ using (var authHttp = new HttpClient(new StubHandler(request =>
 })))
 using (var authClient = new AqevynClient("https://api.example.test", "demo-game", oldToken, authHttp))
 {
-    var result = await authClient.GetGameAchievementsAsync();
+    JsonElement result = await authClient.GetGameAchievementsAsync();
     Check(result.GetProperty("ok").GetBoolean(), "401 triggers one token refresh and one request retry");
     Check(unauthorizedRefreshCalls == 1 && unauthorizedApiCalls == 2,
         "401 refresh is performed exactly once");
