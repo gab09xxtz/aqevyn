@@ -568,10 +568,9 @@ private:
         }
 
         std::string response;
-        DWORD status = 0;
         bool transient = false;
         if (!http_request("POST", "/api/games/" + url_encode(game_slug_) + "/achievement-token/refresh",
-            "{}", access_token_, response, error, &status, &transient)) {
+            "{}", access_token_, response, error, nullptr, &transient)) {
             if (transient_failure) *transient_failure = transient;
             return false;
         }
@@ -597,6 +596,7 @@ private:
         std::string& response, std::string* error, bool* transient_failure = nullptr) {
         if (transient_failure) *transient_failure = false;
         response.clear();
+        set_error(error, "");
         if (api_url_.empty() || game_slug_.empty()) {
             set_error(error, "AQEVYN client is not initialized.");
             return false;
