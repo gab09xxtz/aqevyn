@@ -309,6 +309,8 @@ private:
         }
 
         bool root_string(const std::string& wanted, std::string& output) {
+            JsonReader validation(input_);
+            if (!validation.is_object()) return false;
             skip_ws();
             if (position_ >= input_.size() || input_[position_++] != '{') return false;
             skip_ws();
@@ -334,6 +336,8 @@ private:
         }
 
         bool root_integer(const std::string& wanted, std::int64_t& output) {
+            JsonReader validation(input_);
+            if (!validation.is_object()) return false;
             skip_ws();
             if (position_ >= input_.size() || input_[position_++] != '{') return false;
             skip_ws();
@@ -592,6 +596,7 @@ private:
     bool request(const char* method, const std::string& path, const std::string& body,
         std::string& response, std::string* error, bool* transient_failure = nullptr) {
         if (transient_failure) *transient_failure = false;
+        response.clear();
         if (api_url_.empty() || game_slug_.empty()) {
             set_error(error, "AQEVYN client is not initialized.");
             return false;
