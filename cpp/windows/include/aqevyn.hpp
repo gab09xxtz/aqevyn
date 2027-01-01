@@ -253,7 +253,7 @@ private:
         if (parts.nScheme != INTERNET_SCHEME_HTTP) return false;
         std::wstring host(parts.lpszHostName, parts.dwHostNameLength);
         std::transform(host.begin(), host.end(), host.begin(), [](wchar_t c) {
-            return static_cast<wchar_t>(towlower(c));
+            return static_cast<wchar_t>(std::towlower(c));
         });
         return host == L"localhost" || host == L"127.0.0.1" || host == L"::1";
     }
