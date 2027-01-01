@@ -7,10 +7,15 @@
 #include <winhttp.h>
 
 #include <algorithm>
+#include <cerrno>
+#include <cmath>
 #include <cstdint>
 #include <cstdlib>
+#include <cwctype>
 #include <limits>
+#include <locale>
 #include <mutex>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -23,7 +28,7 @@ public:
     // Configure retry behavior before issuing requests. Defaults: 2 retries, 300 ms base delay.
     void set_retry_policy(unsigned int retries, DWORD base_delay_ms = 300) {
         max_retries_ = (std::min)(retries, 5u);
-        retry_delay_ms_ = (std::min)(base_delay_ms, 5000u);
+        retry_delay_ms_ = (std::min)(base_delay_ms, static_cast<DWORD>(5000));
     }
 
     void set_request_timeouts(int resolve_ms, int connect_ms, int send_ms, int receive_ms) {
@@ -182,12 +187,11 @@ private:
     }
 
     static std::string format_number(double value) {
-        char buffer[64]{};
-        // %.17g is locale-independent on Windows CRT for the C locale used by default;
-        // use _snprintf_s only on MSVC would make this header compiler-specific.
-        const int count = std::snprintf(buffer, sizeof(buffer), "%.17g", value);
-        return count > 0 && static_cast<std::size_t>(count) < sizeof(buffer)
-            ? std::string(buffer, static_cast<std::size_t>(count)) : "0";
+        std::ostringstream stream;
+        stream.imbue(std::locale::classic());
+        stream.precision(17);
+        stream << value;
+        return stream.str();
     }
 
     static std::string environment(const char* name) {
@@ -348,8 +352,9 @@ private:
                     if (digits == position_) return false;
                     const std::string number = input_.substr(start, position_ - start);
                     char* end = nullptr;
+                    errno = 0;
                     const long long parsed = std::strtoll(number.c_str(), &end, 10);
-                    if (!end || *end != '\0') return false;
+                    if (errno == ERANGE || !end || *end != '\0') return false;
                     output = static_cast<std::int64_t>(parsed);
                     return true;
                 }
@@ -622,7 +627,7 @@ private:
             const bool retryable = transport_failure || status == 429 || server_error;
             if (retryable && retries < max_retries_) {
                 const unsigned int shift = (std::min)(retries, 4u);
-                const DWORD delay = (std::min)(retry_delay_ms_ * (1u << shift), 10000u);
+                const DWORD delay = (std::min)(retry_delay_ms_ * (1u << shift), static_cast<DWORD>(10000));
                 ++retries;
                 if (delay) Sleep(delay);
                 continue;
@@ -638,9 +643,11 @@ private:
         if (request("POST", path, body, response, error, &transient_failure)) return true;
 
         bool queued = false;
+        bool queue_enabled = false;
         {
             std::lock_guard<std::mutex> guard(queue_mutex_);
-            if (queue_on_network_failure_ && transient_failure && pending_.size() < max_pending_writes_) {
+            queue_enabled = queue_on_network_failure_;
+            if (queue_enabled && transient_failure && pending_.size() < max_pending_writes_) {
                 pending_.push_back(PendingRequest{ path, body });
                 queued = true;
             }
@@ -650,7 +657,7 @@ private:
             set_error(error, "");
             return true;
         }
-        if (queue_on_network_failure_ && transient_failure) {
+        if (queue_enabled && transient_failure) {
             set_error(error, "AQEVYN offline queue is full; the write was not stored.");
         }
         return false;
